@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>複利シミュレーター</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: sans-serif;
+      background: #fff;
+      color: #1a1a1a;
+      padding: 2rem 1.5rem;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 20px; font-weight: 500; margin-bottom: 1.5rem; }
+
+    .card {
+      background: #f5f4f0;
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .card label {
+      font-size: 13px;
+      color: #888;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .slider-row input[type=range] { flex: 1; }
+    .slider-row span {
+      font-size: 15px;
+      font-weight: 500;
+      min-width: 60px;
+      text-align: right;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 1.5rem;
+    }
+    .stat {
+      background: #f5f4f0;
+      border-radius: 8px;
+      padding: 0.9rem;
+      text-align: center;
+    }
+    .stat p.label { font-size: 12px; color: #888; margin-bottom: 4px; }
+    .stat p.value { font-size: 17px; font-weight: 500; }
+    .stat p.value.green { color: #1D9E75; }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 6px;
+    }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    #chartWrap {
+      position: relative;
+      width: 100%;
+      height: 280px;
+    }
+  </style>
+</head>
+<body>
+  <h1>複利シミュレーター</h1>
+
+  <div class="card">
+    <label>元金</label>
+    <div class="slider-row">
+      <input type="range" id="principal" min="100000" max="5000000" step="100000" value="1000000">
+      <span id="principal-out">¥100万</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>年利</label>
+    <div class="slider-row">
+      <input type="range" id="rate" min="1" max="15" step="0.5" value="5">
+      <span id="rate-out">5.0%</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>運用期間</label>
+    <div class="slider-row">
+      <input type="range" id="years" min="1" max="40" step="1" value="20">
+      <span id="years-out">20年</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <p class="label">元金</p>
+      <p class="value" id="stat-principal">¥100万</p>
+    </div>
+    <div class="stat">
+      <p class="label">利息合計</p>
+      <p class="value green" id="stat-interest">+¥165万</p>
+    </div>
+    <div class="stat">
+      <p class="label">最終金額</p>
+      <p class="value" id="stat-total">¥265万</p>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:#1D9E75;"></i>複利</span>
+    <span><i style="background:#7F77DD;"></i>単利</span>
+    <span><i style="background:#B4B2A9;"></i>元金</span>
+  </div>
+
+  <div id="chartWrap">
+    <canvas id="myChart"></canvas>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <script>
+    let chart;
+
+    function fmt(n) {
+      if (n >= 100000000) return '¥' + (n / 100000000).toFixed(1) + '億';
+      if (n >= 10000) return '¥' + Math.round(n / 10000) + '万';
+      return '¥' + Math.round(n);
+    }
+
+    function update() {
+      const P = parseFloat(document.getElementById('principal').value);
+      const r = parseFloat(document.getElementById('rate').value) / 100;
+      const Y = parseInt(document.getElementById('years').value);
+
+      document.getElementById('principal-out').textContent = fmt(P);
+      document.getElementById('rate-out').textContent = (r * 100).toFixed(1) + '%';
+      document.getElementById('years-out').textContent = Y + '年';
+
+      const labels = [], compound = [], simple = [], principal = [];
+      for (let y = 0; y <= Y; y++) {
+        labels.push(y + '年');
+        compound.push(Math.round(P * Math.pow(1 + r, y)));
+        simple.push(Math.round(P * (1 + r * y)));
+        principal.push(Math.round(P));
+      }
+
+      const finalCompound = compound[Y];
+      const finalInterest = finalCompound - P;
+
+      document.getElementById('stat-principal').textContent = fmt(P);
+      document.getElementById('stat-interest').textContent = '+' + fmt(finalInterest);
+      document.getElementById('stat-total').textContent = fmt(finalCompound);
+
+      const step = Math.max(1, Math.floor(Y / 10));
+      const tickLabels = labels.map((l, i) => (i % step === 0) ? l : '');
+
+      if (chart) {
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = compound;
+        chart.data.datasets[1].data = simple;
+        chart.data.datasets[2].data = principal;
+        chart.options.scales.x.ticks.callback = (val, i) => tickLabels[i] || '';
+        chart.update();
+      } else {
+        chart = new Chart(document.getElementById('myChart'), {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: '複利',
+                data: compound,
+                borderColor: '#1D9E75',
+                backgroundColor: 'rgba(29,158,117,0.12)',
+                fill: true,
+                tension: 0.4,
+                pointRadius: 0,
+                borderWidth: 2.5
+              },
+              {
+                label: '単利',
+                data: simple,
+                borderColor: '#7F77DD',
+                backgroundColor: 'transparent',
+                fill: false,
+                tension: 0,
+                pointRadius: 0,
+                borderWidth: 1.5,
+                borderDash: [5, 4]
+              },
+              {
+                label: '元金',
+                data: principal,
+                borderColor: '#B4B2A9',
+                backgroundColor: 'transparent',
+                fill: false,
+                tension: 0,
+                pointRadius: 0,
+                borderWidth: 1,
+                borderDash: [3, 3]
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: ctx => ctx.dataset.label + ': ' + fmt(ctx.parsed.y)
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: {
+                  font: { size: 11 },
+                  color: '#888780',
+                  callback: (val, i) => tickLabels[i] || '',
+                  maxRotation: 0
+                }
+              },
+              y: {
+                ticks: {
+                  font: { size: 11 },
+                  color: '#888780',
+                  callback: v => fmt(v)
+                },
+                grid: { color: 'rgba(136,135,128,0.15)' }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    ['principal', 'rate', 'years'].forEach(id => {
+      document.getElementById(id).addEventListener('input', update);
+    });
+
+    update();
+  </script>
+</body>
+</html>
